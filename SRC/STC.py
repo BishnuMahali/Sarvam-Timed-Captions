@@ -2,8 +2,8 @@
 Copyright (c) 2026 Bishnu Mahali
 Licensed under the MIT License. See LICENSE for details.
 
-Sarvam Timed Captions (STC) - v1.0.0
-Dual-Engine Edition (Sarvam AI & Whisper)
+Sarvam Timed Captions (STC) - v1.2.0
+Multi-Engine Indic Transcription Studio (Sarvam AI Saaras v4, Whisper, HuggingFace)
 """
 
 import os
@@ -53,6 +53,19 @@ def cleanup_temp():
                 elif os.path.isdir(path): shutil.rmtree(path)
             except: pass
 
+# Sarvam AI Supported Models & Modes
+SARVAM_MODELS = ["saaras:v4", "saaras:v3"]
+DEFAULT_SARVAM_MODEL = "saaras:v4"
+
+SARVAM_MODES = {
+    "Code-Mixed (Hindi + English Words)": "codemix",
+    "Standard Script": "transcribe",
+    "Romanized (Latin Script)": "translit",
+    "Verbatim (With Fillers)": "verbatim",
+    "English Translation": "translate",
+}
+DEFAULT_SARVAM_MODE = "Code-Mixed (Hindi + English Words)"
+
 LANG_MAP = {
     "Bengali": "bn-IN",
     "Hindi": "hi-IN",
@@ -65,7 +78,75 @@ LANG_MAP = {
     "Gujarati": "gu-IN",
     "Punjabi": "pa-IN",
     "Odia": "or-IN",
+    "Assamese": "as-IN",
+    "Maithili": "mai-IN",
+    "Sanskrit": "sa-IN",
+    "Urdu": "ur-IN",
+    "Nepali": "ne-IN",
+    "Sindhi": "sd-IN",
+    "Konkani": "kok-IN",
+    "Dogri": "doi-IN",
+    "Kashmiri": "ks-IN",
+    "Bodo": "brx-IN",
+    "Santali": "sat-IN",
+    "Manipuri": "mni-IN",
 }
+
+def build_sarvam_payload(model="saaras:v4", mode="codemix", language_code="hi-IN", with_timestamps="true"):
+    """
+    Constructs the data payload for Sarvam AI speech-to-text request.
+    Handles user-friendly display labels or raw API mode names.
+    """
+    api_mode = SARVAM_MODES.get(mode, mode) if mode in SARVAM_MODES else mode
+    if api_mode not in SARVAM_MODES.values():
+        api_mode = "codemix"
+    
+    api_model = model if model in SARVAM_MODELS else DEFAULT_SARVAM_MODEL
+    
+    return {
+        "model": api_model,
+        "mode": api_mode,
+        "language_code": language_code,
+        "with_timestamps": str(with_timestamps).lower()
+    }
+
+def parse_sarvam_response(data, chunk_duration_sec=0.0):
+    """
+    Parses Sarvam AI STT response data into a list of segment dicts:
+    [{'text': str, 'start_time_seconds': float, 'end_time_seconds': float}, ...]
+    Handles:
+      1. REST API format with 'timestamps' dict containing 'words', 'start_time_seconds', 'end_time_seconds'
+      2. Segments list format (legacy/batch)
+      3. Fallback to 'transcript' spanning chunk_duration_sec
+    """
+    segments = []
+    if not isinstance(data, dict):
+        return segments
+        
+    # 1. Check for timestamps object with words and start/end time arrays (Sarvam REST API)
+    if "timestamps" in data and isinstance(data["timestamps"], dict):
+        ts = data["timestamps"]
+        words = ts.get("words", [])
+        starts = ts.get("start_time_seconds", [])
+        ends = ts.get("end_time_seconds", [])
+        if words and len(words) == len(starts) == len(ends):
+            segments = [
+                {"text": str(w).strip(), "start_time_seconds": float(s), "end_time_seconds": float(e)}
+                for w, s, e in zip(words, starts, ends)
+                if str(w).strip()
+            ]
+            
+    # 2. Check for legacy/batch segments list
+    if not segments and "segments" in data and isinstance(data["segments"], list) and data["segments"]:
+        segments = data["segments"]
+        
+    # 3. Fallback to full transcript if segment-level timestamps are not present
+    if not segments and "transcript" in data:
+        full_text = str(data.get("transcript", "")).strip()
+        if full_text:
+            segments = [{"text": full_text, "start_time_seconds": 0.0, "end_time_seconds": float(chunk_duration_sec)}]
+            
+    return segments
 
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large", "turbo"]
 
@@ -247,6 +328,8 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
         self.key_var = tk.StringVar()
         self.path_var = tk.StringVar()
         
+        self.sarvam_model_var = tk.StringVar(value=DEFAULT_SARVAM_MODEL)
+        self.sarvam_mode_var = tk.StringVar(value=DEFAULT_SARVAM_MODE)
         self.sarvam_plan_var = tk.StringVar(value="Starter (60 RPM)")
         self.sarvam_custom_rpm_var = tk.StringVar(value="60")
         self.chunk_len_var = tk.StringVar(value="2")
@@ -269,8 +352,11 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
         self.sarvam_plan_var.trace_add("write", lambda *args: self.update_custom_rpm_visibility())
         self.model_var.trace_add("write", lambda *args: self.update_whisper_status_label())
         self.smart_silence_var.trace_add("write", lambda *args: self.save_settings())
+        self.sarvam_model_var.trace_add("write", lambda *args: self.save_settings())
+        self.sarvam_mode_var.trace_add("write", lambda *args: self.save_settings())
         
         for var in [self.engine_var, self.lang_var, self.model_var, self.key_var,
+                    self.sarvam_model_var, self.sarvam_mode_var,
                     self.sarvam_plan_var, self.sarvam_custom_rpm_var, self.chunk_len_var,
                     self.chunking_mode_var, self.enable_chunking_var, self.smart_silence_var]:
             var.trace_add("write", lambda *args: self.save_settings())
@@ -425,7 +511,21 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
             self.entry_key = ctk.CTkEntry(row_key, textvariable=self.key_var, show="*", height=30)
             self.entry_key.pack(side="left", fill="x", expand=True)
             
-            # 2. Plan Row
+            # 2. Model Row (saaras:v4 vs saaras:v3)
+            row_model = ctk.CTkFrame(self.dynamic_frame, fg_color="transparent")
+            row_model.pack(fill="x", pady=4)
+            ctk.CTkLabel(row_model, text="Model:", width=80, anchor="w").pack(side="left")
+            self.sarvam_model_combo = ctk.CTkOptionMenu(row_model, variable=self.sarvam_model_var, values=SARVAM_MODELS, height=30)
+            self.sarvam_model_combo.pack(side="left", fill="x", expand=True)
+
+            # 3. Mode Row (codemix default, transcribe, translit, verbatim, translate)
+            row_mode = ctk.CTkFrame(self.dynamic_frame, fg_color="transparent")
+            row_mode.pack(fill="x", pady=4)
+            ctk.CTkLabel(row_mode, text="Mode:", width=80, anchor="w").pack(side="left")
+            self.sarvam_mode_combo = ctk.CTkOptionMenu(row_mode, variable=self.sarvam_mode_var, values=list(SARVAM_MODES.keys()), height=30)
+            self.sarvam_mode_combo.pack(side="left", fill="x", expand=True)
+
+            # 4. Plan Row
             row_plan = ctk.CTkFrame(self.dynamic_frame, fg_color="transparent")
             row_plan.pack(fill="x", pady=4)
             ctk.CTkLabel(row_plan, text="API Plan:", width=80, anchor="w").pack(side="left")
@@ -615,6 +715,17 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
                         self.model_var.set(loaded_model)
                     if "hf_model" in cfg:
                         self.hf_model_var.set(cfg["hf_model"])
+                    self.sarvam_model_var.set(cfg.get("sarvam_model", DEFAULT_SARVAM_MODEL))
+                    loaded_mode = cfg.get("sarvam_mode", DEFAULT_SARVAM_MODE)
+                    # Support both raw API strings and GUI display labels
+                    if loaded_mode in SARVAM_MODES.values():
+                        for k, v in SARVAM_MODES.items():
+                            if v == loaded_mode:
+                                loaded_mode = k
+                                break
+                    if loaded_mode not in SARVAM_MODES:
+                        loaded_mode = DEFAULT_SARVAM_MODE
+                    self.sarvam_mode_var.set(loaded_mode)
                     self.sarvam_plan_var.set(cfg.get("sarvam_plan", "Starter (60 RPM)"))
                     self.sarvam_custom_rpm_var.set(cfg.get("sarvam_custom_rpm", "60"))
                     
@@ -633,6 +744,8 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
                 "lang": self.lang_var.get(),
                 "model": self.model_var.get(),
                 "hf_model": self.hf_model_var.get(),
+                "sarvam_model": self.sarvam_model_var.get(),
+                "sarvam_mode": self.sarvam_mode_var.get(),
                 "sarvam_plan": self.sarvam_plan_var.get(),
                 "sarvam_custom_rpm": self.sarvam_custom_rpm_var.get(),
                 "chunk_len_sec": self.chunk_len_var.get(),
@@ -758,7 +871,10 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
                 chunks = [{"audio": audio, "start_sec": 0.0, "duration_sec": total_duration_sec}]
                 
             total_chunks = len(chunks)
-            self.write_log(f"Processing {total_chunks} segments via {engine}...")
+            if "Sarvam" in engine:
+                self.write_log(f"Processing {total_chunks} segments via {engine} [{self.sarvam_model_var.get()} | {self.sarvam_mode_var.get()}]...")
+            else:
+                self.write_log(f"Processing {total_chunks} segments via {engine}...")
             
             whisper_model = None
             hf_pipe = None
@@ -825,10 +941,16 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
                         request_times.append(now)
                         
                         key = self.key_var.get().strip()
+                        sarvam_payload = build_sarvam_payload(
+                            model=self.sarvam_model_var.get(),
+                            mode=self.sarvam_mode_var.get(),
+                            language_code=lang_code,
+                            with_timestamps="true"
+                        )
                         resp = requests.post(
                             SARVAM_URL, 
                             headers={'api-subscription-key': key}, 
-                            data={"model": "saaras:v3", "language_code": lang_code, "with_timestamps": "true"}, 
+                            data=sarvam_payload, 
                             files=[('file', (c_file, open(c_file, 'rb'), 'audio/wav'))]
                         )
                         
@@ -846,7 +968,7 @@ class STCGui(ctk.CTk, TkinterDnD.DnDWrapper):
                                 
                         if resp.status_code == 200:
                             data = resp.json()
-                            segments = data.get("segments", [{"text": data.get("transcript", ""), "start_time_seconds": 0, "end_time_seconds": chunk_duration_sec}])
+                            segments = parse_sarvam_response(data, chunk_duration_sec=chunk_duration_sec)
                             transcribed = True
                         elif is_rate_limit:
                             self.write_log(f"API Rate Limit hit (429). Waiting 60 seconds for quota window to reset before retrying...")

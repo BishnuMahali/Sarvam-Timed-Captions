@@ -1,15 +1,23 @@
-# Sarvam Timed Captions (STC) v1.1.0
+# Sarvam Timed Captions (STC) v1.2.0
 
-A professional desktop transcription studio designed to generate highly accurate timed captions (.srt) from video and audio files. Powered by the **Sarvam AI Cloud API** for state-of-the-art Indic language transcription, with **OpenAI Whisper** and **HuggingFace models** (e.g. AI4Bharat IndicWhisper) as free local alternatives. Built on a modern, high-contrast CustomTkinter interface with drag-and-drop support.
+A professional desktop transcription studio designed to generate highly accurate timed captions (.srt) from video and audio files. Powered by the **Sarvam AI Cloud API** (featuring latest **Saaras v4** with native **Code-Mix** support) for state-of-the-art Indic language transcription, with **OpenAI Whisper** and **HuggingFace models** (e.g. AI4Bharat IndicWhisper) as free local alternatives. Built on a modern, high-contrast CustomTkinter interface with drag-and-drop support.
 
 ## 🌟 Key Features
 
 - **Modern Slate & Indigo Dashboard**: Overhauled interface built with native CustomTkinter widgets, offering clean typography, responsive layouts, and interactive focus highlighting.
 - **Drag & Drop Integration**: Easily load media files by dragging and dropping them anywhere on the application window or into the designated drop zone.
+- **Sarvam AI Saaras v4 & Multi-Mode Output**:
+  - **Code-Mixed (Default)**: Keeps Indic speech in native script while naturally preserving spoken English words in Latin alphabet (perfect for Hinglish, tech terms, and conversational creators without awkward phonetic Hindi transliterations).
+  - **Standard Script**: Traditional formal transcription in native Indic scripts.
+  - **Romanized (Latin Script)**: Full romanization into English letters.
+  - **Verbatim**: Exact word-for-word transcript with filler words (`uh`, `um`) and numbers.
+  - **English Translation**: Automatically translates spoken Indian languages into English subtitles.
+  - **Model Selection**: Choose between the latest recommended `saaras:v4` or legacy `saaras:v3`.
+- **All 22 Scheduled Indian Languages**: Complete coverage across Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia, Assamese, Maithili, Sanskrit, Urdu, Nepali, Sindhi, Konkani, Dogri, Kashmiri, Bodo, Santali, Manipuri, and Indian/Global English.
 - **API Request Limit Controls**: Configurable plan presets (Starter: 60 RPM, Pro: 200 RPM, Business: 1000 RPM, or Custom Limit) with a sliding-window rate limiter and micro-pacing to prevent 429 throttling errors. **Automatic 60-second retry** when limits are hit — no manual intervention needed.
 - **Waveform Silence Alignment (VAD)**: Intelligently aligns segment cuts with silent gaps between words using pydub's silence detector, ensuring speech is never sliced mid-word.
 - **Triple-Engine Architecture**:
-  - **Sarvam AI (Cloud)**: State-of-the-art Indic speech recognition via API.
+  - **Sarvam AI (Cloud)**: State-of-the-art Indic speech recognition via Saaras v4 API.
   - **Whisper (Local)**: OpenAI's Whisper models (`tiny` through `turbo`) for offline use.
   - **HuggingFace (Local)**: Load any HuggingFace model by repo ID (e.g. `ai4bharat/indicwhisper-large`) for superior Indic language accuracy locally.
 - **Dynamic Local AI Fallback**: Thread-safe error listener automatically detects cloud quota exhaustion or rate limits, prompting the user to transition to local Whisper model transcription on the fly.

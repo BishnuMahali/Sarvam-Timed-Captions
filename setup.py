@@ -2,7 +2,7 @@ from setuptools import setup
 
 setup(
     name="sarvam-timed-captions",
-    version="1.1.0",
+    version="1.2.0",
     package_dir={"": "SRC"},
     py_modules=["STC"],
     install_requires=[
@@ -19,7 +19,7 @@ setup(
         ],
     },
     author="Bishnu Mahali",
-    description="Professional Transcription Toolkit (Powered by Sarvam AI)",
+    description="Professional Indic Transcription Toolkit (Powered by Sarvam AI Saaras v4, Whisper, HuggingFace)",
     license="MIT",
     url="https://github.com/bishnumahali/Sarvam-Timed-Captions",
 )
