@@ -20,12 +20,14 @@ if !ERRORLEVEL! EQU 0 set "PS_EXE=pwsh.exe"
 :: --- EXECUTION ---
 echo [STC] Starting Sarvam Timed Captions...
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0setup_and_run.ps1"
+set "STC_EXIT=%ERRORLEVEL%"
 
-:: --- SAFETY PAUSE ---
-if %ERRORLEVEL% NEQ 0 (
+:: --- SAFETY PAUSE (ONLY ON ERROR) ---
+if %STC_EXIT% NEQ 0 (
     echo.
-    echo [STC] An error occurred. Please check the logs above.
+    echo [STC] An error occurred ^(exit code %STC_EXIT%^). Please check the logs above.
+    echo.
+    echo [STC] Press any key to close this window.
+    pause >nul
 )
-echo.
-echo [STC] Session finished. Press any key to close this window.
-pause >nul
+exit /b %STC_EXIT%
