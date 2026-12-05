@@ -7,7 +7,6 @@ Multi-Engine Indic Transcription Studio (Sarvam AI Saaras v4, Whisper, HuggingFa
 """
 
 import os
-import sys
 import shutil
 import subprocess
 import threading
